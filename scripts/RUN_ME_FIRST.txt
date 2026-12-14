@@ -1,0 +1,62 @@
+SURVEILLANCE ROBOT - RUN SHEET
+==============================
+
+WHAT IT DOES
+  - A fixed CCTV camera in the house runs the AI (YOLOv8): it finds every person, draws a box and an ID,
+    works out where they stand on the floor, and says Walking / Running / Staying.
+  - The robot drives to the nearest person (planned route around furniture, through the doorways),
+    stops about 0.9 m from them, says "Reached target N", then goes to the next person.
+  - It keeps going to where a person was last seen if they disappear, and re-finds them if they come
+    back under a new ID. Nobody is caught for ever: after 150 s it moves on.
+  - A voice alert says "Alert. Person N is running." when the camera sees someone run.
+  - Everything is logged to the database and shown on the dashboard.
+
+START (every time)                                    WHERE
+  1. ~/wahab_ros_work/start_all.sh                    WSL (Ubuntu) terminal. Wait for "RESULT: ALL GOOD".
+  2. powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\start_dashboard.ps1"
+                                                      Windows PowerShell. Chrome opens after a few minutes.
+STOP
+  3. ~/wahab_ros_work/stop_all.sh                     WSL terminal
+  4. In the Flutter window press q, then close the two backend windows.
+
+CHECK AT ANY TIME
+  ~/wahab_ros_work/check_system.sh                    prints [ OK ] / [WARN] / [FAIL] for every part
+
+WATCH
+  tail -f ~/wahab_ros_work/logs/nav.log               robot: "Person N seen by CCTV", "APPROACH", "REACHED"
+  tail -f ~/wahab_ros_work/logs/cctv.log              camera and detection
+  In Gazebo: click turtlebot3_waffle in the entity list on the right, right-click, choose Follow.
+
+OPTIONS
+  CAMERA_VIEW=west        (default) the camera that was tested in Gazebo
+  CAMERA_VIEW=overhead    8 m up, outside the south wall, sees more of the floor (NEW, check with check_system.sh)
+  CAMERA_VIEW=both        west + overhead, about 97% of the floor
+      example:  CAMERA_VIEW=both ~/wahab_ros_work/start_all.sh
+  ~/wahab_ros_work/add_runner.sh          adds a person who RUNS at 3 m/s (then run start_all.sh again)
+  ~/wahab_ros_work/add_runner.sh remove   takes the runner out again
+
+DASHBOARD PAGES
+  Live Camera    left: robot's own camera (no AI)   right: surveillance camera with boxes, IDs, Walking/Running/Staying
+  AI Detection   the surveillance camera feed with the AI boxes, and the counters
+  Map & Navigation   robot position, the person it is going to, the planned path
+  Activity Log   every Walking / Running / Stationary event saved in the database
+
+ROS TOPICS (who talks to whom)
+  /overview/image                          Gazebo CCTV camera, raw picture
+  /overview/annotated/compressed           picture with AI boxes  -> Live Camera page
+  /surveillance_camera/image_raw/compressed   same picture        -> AI Detection page
+  /person_world                            JSON: every person's position on the floor -> robot controller
+  /person_activity                         text Walking / Running / Staying -> dashboard counters
+  /camera/image_raw/compressed             robot's own camera, no AI -> Live Camera page (left)
+  /odom  /scan  /cmd_vel                   robot position, lidar, wheels
+  /goal_pose                               where the robot is heading -> Map page and path planner
+  /robot_status  /robot_speech             what the robot is doing / saying
+
+IF SOMETHING IS WRONG
+  [FAIL] ... running 2 times      ~/wahab_ros_work/stop_all.sh   then   ~/wahab_ros_work/start_all.sh
+  No picture on the dashboard     run check_system.sh; the [FAIL] line says which topic is silent
+  Robot does not move             tail -f ~/wahab_ros_work/logs/nav.log  (needs "Frame check" and "Next waypoint" lines)
+  No sound                        needs the Windows voice; WSL must be allowed to start powershell.exe
+  People look in the wrong place  restart with CAMERA_VIEW=west
+  Everything slow                 the simulation runs far slower than real time on this PC; this is normal,
+                                  wait: each trip of the robot takes minutes.
